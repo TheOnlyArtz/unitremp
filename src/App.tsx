@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Route, Routes, Navigate } from "react-router";
 import { PinkModeProvider } from "@/features/pink-mode/PinkModeContext";
 
 import ProtectedRoute from "@/components/features/ProtectedRoute";
@@ -14,18 +14,19 @@ function App() {
     <PinkModeProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/signup" element={<SignUpPage />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route
-            path="/home"
+            path="/"
             element={
               <ProtectedRoute>
                 <HomePage />
               </ProtectedRoute>
             }
           />
+          <Route path="/landing" element={<LandingPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignUpPage />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/home" element={<Navigate to="/" replace />} />
           <Route
             path="/settings"
             element={

@@ -106,12 +106,13 @@ export function SidebarDrawer({
 
   // Sidebar navigation for Trip map
   function SidebarNav() {
-    const isHomeSelected = location.pathname === "/home";
+    const isHomeSelected =
+      location.pathname === "/" || location.pathname === "/home";
     const isSettingsSelected = location.pathname === "/settings";
     return (
       <nav className="flex flex-col gap-2 mt-2 items-start w-full">
         <Link
-          to="/home"
+          to="/"
           className={cn(
             "flex items-center gap-3 rounded-lg px-4 py-3 min-h-[44px] font-medium transition active:scale-95 justify-start w-full",
             isHomeSelected
@@ -263,10 +264,7 @@ function UserInfo({
           <span className="truncate">{user.fullName}</span>
           <div className="flex items-center gap-1 shrink-0">
             {user.isDriver && (
-              <CarLogo
-                className="w-4 h-4 text-green-500"
-                aria-label="נהג"
-              />
+              <CarLogo className="w-4 h-4 text-green-500" aria-label="נהג" />
             )}
             {!user.avatarUrl || user.avatarUrl.includes("ui-avatars.com") ? (
               <AlertTriangle

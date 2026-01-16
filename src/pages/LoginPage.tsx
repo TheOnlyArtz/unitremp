@@ -38,7 +38,7 @@ const LoginPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const redirectPath =
-    (location.state as { from?: string } | null)?.from ?? "/home";
+    (location.state as { from?: string } | null)?.from ?? "/";
   const [state, formAction] = useActionState<LoginState, FormData>(
     handleLogin,
     initialState,

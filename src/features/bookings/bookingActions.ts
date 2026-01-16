@@ -21,6 +21,10 @@ function mapRpcError(message: string) {
       return "אין לך הרשאה לביצוע פעולה זו.";
     case "booking_not_found":
       return "ההזמנה לא נמצאה או בוטלה.";
+    case "missing_avatar":
+    case "avatar_missing":
+    case "avatar_required":
+      return "יש להעלות תמונת פרופיל לפני הצטרפות או הזמנת נסיעה.";
     default:
       return message || "אירעה שגיאה, נסה שוב.";
   }

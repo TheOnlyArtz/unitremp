@@ -14,14 +14,14 @@ const initialState: SignupState = { error: null, success: false };
 const SignUpPage = () => {
   const navigate = useNavigate();
   const [state, formAction] = useActionState<SignupState, FormData>(
-  // @ts-expect-error its ok
+    // @ts-expect-error its ok
     signupAction,
     initialState,
   );
 
   useEffect(() => {
     if (state.success) {
-      navigate("/home", { replace: true });
+      navigate("/", { replace: true });
     }
   }, [state.success, navigate]);
 

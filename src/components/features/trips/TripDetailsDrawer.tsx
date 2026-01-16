@@ -13,11 +13,8 @@ import {
   Copy,
   LoaderCircle,
 } from "lucide-react";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@/components/ui/avatar/Avatar";
+import { Avatar, AvatarImage } from "@/components/ui/avatar/Avatar";
+import { AvatarPreviewSheet } from "@/components/shared/AvatarPreviewSheet";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator/Separator";
 import type { TripWithDriver } from "./useAvailableTrips";
@@ -29,8 +26,11 @@ import {
 } from "@/features/bookings/bookingActions";
 import { useTripBookings } from "@/features/bookings/useTripBookings";
 import { togglePassengerPayment } from "@/features/payments/tripPayments";
+import type React from "react";
 import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/lib/supabase";
+import { useToast } from "@/components/ui/toast";
 import { Check, X } from "lucide-react";
 
 type TripDetailsDrawerProps = {
@@ -54,9 +54,16 @@ export function TripDetailsDrawer({
   // Payment Sheet state
   const [isPaySheetOpen, setPaySheetOpen] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
+  const [avatarPreview, setAvatarPreview] = useState<{
+    imageUrl?: string | null;
+    name?: string;
+    fallbackText?: string;
+  } | null>(null);
+  const [isAvatarSheetOpen, setAvatarSheetOpen] = useState(false);
   const [paidMap, setPaidMap] = useState<Record<string, boolean>>({});
   const [paymentLoadingId, setPaymentLoadingId] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const toast = useToast();
 
   useEffect(() => {
     if (!copySuccess) return;
@@ -64,12 +71,61 @@ export function TripDetailsDrawer({
     return () => window.clearTimeout(timeout);
   }, [copySuccess]);
 
+  const openAvatar = (payload: {
+    imageUrl?: string | null;
+    name?: string;
+    fallbackText?: string;
+  }) => {
+    setAvatarPreview(payload);
+    setAvatarSheetOpen(true);
+  };
+
+  const handleAvatarKeyDown = (
+    event: React.KeyboardEvent,
+    payload: {
+      imageUrl?: string | null;
+      name?: string;
+      fallbackText?: string;
+    },
+  ) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openAvatar(payload);
+    }
+  };
+
   // Hooks always run, but are enabled conditionally inside
   const isDriver = trip ? currentUserId === trip.driverId : false;
   const tripId = trip?.id ?? "";
 
   const { requests, myBooking, refetchRequests, refetchMyBooking } =
     useTripBookings(tripId, isDriver, currentUserId);
+
+  const { data: avatarData } = useQuery({
+    queryKey: ["booking-avatar", currentUserId],
+    queryFn: async () => {
+      const { data: userData } = await supabase.auth.getUser();
+      const userId = userData?.user?.id;
+      if (!userId) return null;
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("avatar_url")
+        .eq("id", userId)
+        .single();
+
+      return {
+        avatarUrl:
+          profile?.avatar_url ??
+          userData.user?.user_metadata?.avatar_url ??
+          null,
+      };
+    },
+    enabled: !!currentUserId,
+    staleTime: 60 * 1000,
+  });
+
+  const hasAvatar = Boolean(avatarData?.avatarUrl);
 
   useEffect(() => {
     if (!trip) {
@@ -127,7 +183,11 @@ export function TripDetailsDrawer({
       onClose();
     } catch (error) {
       console.error("Failed to cancel trip:", error);
-      alert("שגיאה בביטול הנסיעה. אנא נסו שוב.");
+      toast({
+        title: "שגיאה בביטול הנסיעה",
+        description: "אנא נסו שוב.",
+        variant: "error",
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -147,7 +207,11 @@ export function TripDetailsDrawer({
     } catch (error: unknown) {
       const message =
         error instanceof Error ? error.message : "Failed to cancel booking";
-      alert(message);
+      toast({
+        title: "שגיאה בביטול הרשמה",
+        description: message,
+        variant: "error",
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -155,6 +219,16 @@ export function TripDetailsDrawer({
 
   const handleBookTrip = async () => {
     if (hasActiveTrip && !myBooking) return; // Prevention
+
+    if (!hasAvatar) {
+      toast({
+        title: "דרושה תמונת פרופיל",
+        description: "העלה תמונת פרופיל לפני הזמנת או הצטרפות לנסיעה.",
+        variant: "error",
+      });
+      return;
+    }
+
     setIsProcessing(true);
     try {
       await bookTrip(trip.id);
@@ -164,7 +238,11 @@ export function TripDetailsDrawer({
     } catch (error: unknown) {
       const message =
         error instanceof Error ? error.message : "Failed to book trip";
-      alert(message);
+      toast({
+        title: "שגיאה בהרשמה לנסיעה",
+        description: message,
+        variant: "error",
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -180,13 +258,21 @@ export function TripDetailsDrawer({
       await queryClient.invalidateQueries({ queryKey: ["available-trips"] }); // To update passengers list/seats
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Action failed";
-      alert(message);
+      toast({
+        title: "פעולה נכשלה",
+        description: message,
+        variant: "error",
+      });
     }
   };
 
   const handleOpenPayment = (provider: PaymentProvider) => {
     if (!driverHasPhone || typeof window === "undefined") {
-      alert("לא ניתן לפתוח תשלום בלי מספר טלפון תקין.");
+      toast({
+        title: "לא ניתן לפתוח תשלום",
+        description: "נדרש מספר טלפון תקין של הנהג.",
+        variant: "error",
+      });
       return;
     }
 
@@ -223,7 +309,11 @@ export function TripDetailsDrawer({
     const { primary, fallback } = deepLinks[provider];
 
     if (!primary && !fallback) {
-      alert("לא ניתן לפתוח את אפליקציית התשלום שבחרת.");
+      toast({
+        title: "שגיאה בפתיחת אפליקציית התשלום",
+        description: "לא ניתן לפתוח את אפליקציית התשלום שבחרת.",
+        variant: "error",
+      });
       return;
     }
 
@@ -266,7 +356,11 @@ export function TripDetailsDrawer({
       setCopySuccess(true);
     } catch (error) {
       console.error("Failed to copy driver number", error);
-      alert("לא הצלחנו להעתיק את המספר, נסו שוב.");
+      toast({
+        title: "העתקה נכשלה",
+        description: "לא הצלחנו להעתיק את המספר, נסו שוב.",
+        variant: "error",
+      });
     }
   };
 
@@ -285,7 +379,11 @@ export function TripDetailsDrawer({
     } catch (error) {
       console.error("Failed to toggle payment state", error);
       setPaidMap((prev) => ({ ...prev, [passengerId]: currentValue }));
-      alert("לא ניתן היה לעדכן את סטטוס התשלום, נסה שוב.");
+      toast({
+        title: "עדכון תשלום נכשל",
+        description: "לא ניתן היה לעדכן את סטטוס התשלום, נסה שוב.",
+        variant: "error",
+      });
     } finally {
       setPaymentLoadingId(null);
     }
@@ -305,7 +403,7 @@ export function TripDetailsDrawer({
   const activeBookingStatus = hasBlockingBooking
     ? myBooking?.status
     : undefined;
-  const canBook = !hasActiveTrip && !hasBlockingBooking;
+  const canBook = hasAvatar && !hasActiveTrip && !hasBlockingBooking;
   const canContactDriver = isDriver || activeBookingStatus === "confirmed";
   const canPayDriver = !isDriver && activeBookingStatus === "confirmed";
   const canInitiatePayment = canPayDriver && driverHasPhone;
@@ -328,18 +426,43 @@ export function TripDetailsDrawer({
     <>
       <Drawer.Root
         open={isOpen}
-        onOpenChange={(open) => !open && onClose()}
+        onOpenChange={(open) => {
+          if (!open) {
+            onClose();
+            setAvatarSheetOpen(false);
+            setAvatarPreview(null);
+          }
+        }}
         direction="bottom"
       >
         <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm" />
-          <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 mt-24 max-h-[96vh] overflow-hidden rounded-t-[2rem] bg-slate-50 outline-none shadow-[0_-10px_40px_rgba(0,0,0,0.1)]">
+          <Drawer.Overlay className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm transition-opacity duration-300 data-[state=open]:opacity-100 data-[state=closed]:opacity-0" />
+          <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 mt-24 max-h-[96vh] overflow-hidden rounded-t-[2rem] bg-slate-50 outline-none shadow-[0_-10px_40px_rgba(0,0,0,0.1)] transition-transform duration-300 ease-out data-[state=open]:translate-y-0 data-[state=closed]:translate-y-full data-[state=open]:opacity-100 data-[state=closed]:opacity-0">
             <div className="flex max-h-[96vh] flex-col overflow-y-auto overscroll-contain items-center p-4">
               <div className="h-1.5 w-12 rounded-full bg-slate-200 mb-6 shrink-0" />
               {/* Header / Driver Info */}
               <div className="w-full max-w-md bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
                 <div className="flex items-center gap-4">
-                  <Avatar className="h-16 w-16 border-4 border-slate-50 shadow-md">
+                  <Avatar
+                    className="h-16 w-16 border-4 border-slate-50 shadow-md cursor-zoom-in active:scale-[0.98]"
+                    onClick={() =>
+                      openAvatar({
+                        imageUrl: trip.driverAvatarUrl,
+                        name: trip.driverName ?? "",
+                        fallbackText: trip.driverName?.charAt(0),
+                      })
+                    }
+                    onKeyDown={(event) =>
+                      handleAvatarKeyDown(event, {
+                        imageUrl: trip.driverAvatarUrl,
+                        name: trip.driverName ?? "",
+                        fallbackText: trip.driverName?.charAt(0),
+                      })
+                    }
+                    tabIndex={0}
+                    role="button"
+                    aria-label="הגדלת תמונת נהג"
+                  >
                     <AvatarImage src={trip.driverAvatarUrl ?? undefined} />
                   </Avatar>
                   <div className="flex-1 min-w-0">
@@ -505,13 +628,29 @@ export function TripDetailsDrawer({
                             className="flex items-center justify-between gap-3 p-3 rounded-xl bg-amber-50 border border-amber-100"
                           >
                             <div className="flex items-center gap-3">
-                              <Avatar className="h-10 w-10 border border-white shadow-sm">
+                              <Avatar
+                                className="h-11 w-11 min-h-11 min-w-11 border border-white shadow-sm cursor-zoom-in active:scale-[0.98]"
+                                onClick={() =>
+                                  openAvatar({
+                                    imageUrl: req.passengerAvatarUrl,
+                                    name: req.passengerName,
+                                    fallbackText: req.passengerName.charAt(0),
+                                  })
+                                }
+                                onKeyDown={(event) =>
+                                  handleAvatarKeyDown(event, {
+                                    imageUrl: req.passengerAvatarUrl,
+                                    name: req.passengerName,
+                                    fallbackText: req.passengerName.charAt(0),
+                                  })
+                                }
+                                tabIndex={0}
+                                role="button"
+                                aria-label="הגדלת תמונת נוסע"
+                              >
                                 <AvatarImage
                                   src={req.passengerAvatarUrl ?? undefined}
                                 />
-                                <AvatarFallback className="text-sm bg-amber-200 text-amber-700">
-                                  {req.passengerName.charAt(0)}
-                                </AvatarFallback>
                               </Avatar>
                               <span className="text-sm font-bold text-slate-800">
                                 {req.passengerName}
@@ -589,13 +728,29 @@ export function TripDetailsDrawer({
                               key={passenger.id}
                               className="flex items-center gap-3 p-2 rounded-xl hover:bg-slate-50 transition-colors"
                             >
-                              <Avatar className="h-10 w-10 border border-slate-100">
+                              <Avatar
+                                className="h-11 w-11 min-h-11 min-w-11 border border-slate-100 cursor-zoom-in active:scale-[0.98]"
+                                onClick={() =>
+                                  openAvatar({
+                                    imageUrl: passenger.avatarUrl,
+                                    name: passenger.fullName,
+                                    fallbackText: passenger.fullName.charAt(0),
+                                  })
+                                }
+                                onKeyDown={(event) =>
+                                  handleAvatarKeyDown(event, {
+                                    imageUrl: passenger.avatarUrl,
+                                    name: passenger.fullName,
+                                    fallbackText: passenger.fullName.charAt(0),
+                                  })
+                                }
+                                tabIndex={0}
+                                role="button"
+                                aria-label="הגדלת תמונת נוסע"
+                              >
                                 <AvatarImage
                                   src={passenger.avatarUrl ?? undefined}
                                 />
-                                <AvatarFallback className="text-sm bg-slate-100 text-slate-500">
-                                  {passenger.fullName.charAt(0)}
-                                </AvatarFallback>
                               </Avatar>
                               <span className="text-sm font-medium text-slate-700">
                                 {passenger.fullName}
@@ -723,12 +878,22 @@ export function TripDetailsDrawer({
                         ? "התקבלת לנסיעה! 🎉"
                         : activeBookingStatus === "pending"
                           ? "ממתין לאישור נהג ⏳"
-                          : !canBook
-                            ? "רשום לנסיעה אחרת"
-                            : isProcessing
-                              ? "שולח בקשה..."
-                              : "בקשת הצטרפות לנסיעה"}
+                          : !hasAvatar
+                            ? "העלה תמונת פרופיל"
+                            : !canBook
+                              ? "רשום לנסיעה אחרת"
+                              : isProcessing
+                                ? "שולח בקשה..."
+                                : "בקשת הצטרפות לנסיעה"}
                     </Button>
+                    {!hasAvatar && (
+                      <p
+                        className="text-center text-xs text-amber-600 mt-3"
+                        dir="rtl"
+                      >
+                        העלה תמונת פרופיל כדי להצטרף או להזמין נסיעה
+                      </p>
+                    )}
                     {!activeBookingStatus && canBook && (
                       <p className="text-center text-xs text-slate-400 mt-3">
                         התשלום יועבר לנהג רק לאחר אישור הנסיעה
@@ -776,14 +941,24 @@ export function TripDetailsDrawer({
         </Drawer.Portal>
       </Drawer.Root>
 
+      <AvatarPreviewSheet
+        open={isAvatarSheetOpen}
+        onOpenChange={(open) => {
+          setAvatarSheetOpen(open);
+          if (!open) setAvatarPreview(null);
+        }}
+        imageUrl={avatarPreview?.imageUrl}
+        name={avatarPreview?.name}
+      />
+
       <Drawer.Root
         open={isPaySheetOpen}
         onOpenChange={setPaySheetOpen}
         direction="bottom"
       >
         <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm" />
-          <Drawer.Content className="fixed inset-x-0 bottom-0 z-[70] max-h-[85vh] overflow-y-auto overscroll-contain rounded-t-[2rem] bg-white shadow-[0_-12px_40px_rgba(0,0,0,0.15)]">
+          <Drawer.Overlay className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm transition-opacity duration-300 data-[state=open]:opacity-100 data-[state=closed]:opacity-0" />
+          <Drawer.Content className="fixed inset-x-0 bottom-0 z-[70] max-h-[85vh] overflow-y-auto overscroll-contain rounded-t-[2rem] bg-white shadow-[0_-12px_40px_rgba(0,0,0,0.15)] transition-transform duration-300 ease-out data-[state=open]:translate-y-0 data-[state=closed]:translate-y-full data-[state=open]:opacity-100 data-[state=closed]:opacity-0">
             <div className="mx-auto w-full max-w-md p-6 pb-8">
               <div className="flex items-center justify-between" dir="rtl">
                 <div>

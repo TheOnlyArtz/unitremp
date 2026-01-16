@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -31,6 +32,7 @@ export default function SettingsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [consent, setConsent] = useState(false);
+  const toast = useToast();
 
   React.useEffect(() => {
     async function fetchProfile() {
@@ -47,7 +49,10 @@ export default function SettingsPage() {
     if (file) {
       // Check file size (max 4MB)
       if (file.size > 4 * 1024 * 1024) {
-        alert("הקובץ גדול מדי (מקסימום 4MB)");
+        toast({
+          title: "הקובץ גדול מדי (מקסימום 4MB)",
+          variant: "error",
+        });
         return;
       }
 
@@ -61,10 +66,13 @@ export default function SettingsPage() {
       const filePath = `${userId}/${Date.now()}.${fileExt}`;
       const { error: uploadError } = await supabase.storage
         .from("avatars")
-        .upload(filePath, file, { upsert: true });
+        .upload(filePath, file);
 
       if (uploadError) {
-        alert("שגיאה בהעלאת הקובץ");
+        toast({
+          title: "שגיאה בהעלאת הקובץ",
+          variant: "error",
+        });
         return;
       }
 
@@ -75,30 +83,53 @@ export default function SettingsPage() {
 
       const publicUrl = urlData?.publicUrl;
       if (!publicUrl) {
-        alert("שגיאה בקבלת כתובת התמונה");
+        toast({
+          title: "שגיאה בקבלת כתובת התמונה",
+          variant: "error",
+        });
         return;
       }
 
-      // Update profile via RPC
-      const { error: updateError } = await supabase.rpc("set_profile_avatar", {
-        _avatar_url: publicUrl,
-      });
+      // Update profile respecting RLS
+      const { data: updateData, error: updateError } = await supabase
+        .from("profiles")
+        .update({ avatar_url: publicUrl })
+        .eq("id", userId)
+        .select("avatar_url")
+        .single();
 
       if (updateError) {
-        alert("שגיאה בעדכון הפרופיל");
+        toast({
+          title: "שגיאה בעדכון הפרופיל (הרשאות)",
+          variant: "error",
+        });
         return;
       }
 
-      setAvatarPreview(publicUrl);
-      setProfile((prev: any) => ({ ...prev, avatar_url: publicUrl }));
+      const finalAvatarUrl = updateData?.avatar_url ?? publicUrl;
+      setAvatarPreview(finalAvatarUrl);
+      setProfile((prev: any) => ({ ...prev, avatar_url: finalAvatarUrl }));
     }
   };
 
   const handleApplyDriver = async () => {
     if (!consent) {
-      alert("יש לאשר את הצהרת ההסכמה לפני הגשת מועמדות לנהג.");
+      toast({
+        title: "יש לאשר את הצהרת ההסכמה לפני הגשת מועמדות לנהג.",
+        variant: "error",
+      });
       return;
     }
+
+    if (!profile?.avatar_url && !avatarPreview) {
+      toast({
+        title: "דרושה תמונת פרופיל",
+        description: "העלה תמונת פרופיל לפני הגשת מועמדות לנהג.",
+        variant: "error",
+      });
+      return;
+    }
+
     setLoading(true);
     const { data: userData } = await supabase.auth.getUser();
     const userId = userData?.user?.id;
@@ -113,7 +144,17 @@ export default function SettingsPage() {
       setProfile((prev: any) => ({ ...prev, is_driver: true }));
       setConsent(false);
     } else {
-      alert("שגיאה בעדכון סטטוס נהג");
+      const description =
+        error.message === "missing_avatar" ||
+        error.message === "avatar_missing" ||
+        error.message === "avatar_required"
+          ? "יש להעלות תמונת פרופיל לפני הגשת מועמדות לנהג."
+          : error.message || "שגיאה בעדכון סטטוס נהג";
+      toast({
+        title: "שגיאה בעדכון סטטוס נהג",
+        description,
+        variant: "error",
+      });
     }
     setLoading(false);
   };
@@ -235,78 +276,85 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
 
-        {/* Driver Application */}
-        <Card>
-          <CardHeader>
-            <h2 className="text-lg font-semibold">הגשת מועמדות לנהג</h2>
-          </CardHeader>
-          <CardContent>
-            {profile?.is_driver ? (
-              <div
-                className="flex items-center gap-2 mb-3 bg-emerald-50 border border-emerald-400 text-emerald-800 rounded-lg px-3 py-2 text-sm"
-                dir="rtl"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="w-5 h-5 text-emerald-500"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M3 13l2.293-2.293a1 1 0 011.414 0L12 15.586l5.293-5.293a1 1 0 011.414 0L21 13M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H5a2 2 0 00-2 2v5a2 2 0 002 2z"
-                  />
-                  <rect
-                    x="7"
-                    y="13"
-                    width="10"
-                    height="5"
-                    rx="2"
-                    fill="currentColor"
-                    className="text-emerald-100"
-                  />
-                  <circle cx="8.5" cy="17.5" r="1.5" fill="currentColor" />
-                  <circle cx="15.5" cy="17.5" r="1.5" fill="currentColor" />
-                </svg>
-                <span>
-                  {profile?.gender === "male"
-                    ? "אתה מוגדר כנהג במערכת 🚗"
-                    : profile?.gender === "female"
-                      ? "את מוגדרת כנהגת במערכת 🚗"
-                      : "את/ה מוגדר/ת כנהג/ת במערכת 🚗"}
-                </span>
-              </div>
-            ) : (
-              <>
-                <div className="flex items-center gap-2 mb-3">
-                  <Checkbox
-                    id="consent"
-                    checked={consent}
-                    onCheckedChange={(checked) => {
-                      console.log("Checkbox changed:", checked);
-                      setConsent(checked);
-                    }}
-                  />
-                  <Label htmlFor="consent" className="text-sm">
-                    אני מאשר/ת כי השימוש באפליקציה הוא לצורך חלוקת עלויות בלבד
-                    ולא למטרות רווח.
-                  </Label>
-                </div>
-                <Button
-                  className="w-full h-11"
-                  disabled={profile?.is_driver}
-                  onClick={handleApplyDriver}
-                >
-                  הגש מועמדות לנהג
-                </Button>
-              </>
-            )}
-          </CardContent>
-        </Card>
-        <Separator />
+        {(profile?.avatar_url || avatarPreview) && (
+          <>
+            {/* Driver Application */}
+            <Card>
+              <CardHeader>
+                <h2 className="text-lg font-semibold">הגשת מועמדות לנהג</h2>
+              </CardHeader>
+              <CardContent>
+                {profile?.is_driver ? (
+                  <div
+                    className="flex items-center gap-2 mb-3 bg-emerald-50 border border-emerald-400 text-emerald-800 rounded-lg px-3 py-2 text-sm"
+                    dir="rtl"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      className="w-5 h-5 text-emerald-500"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M3 13l2.293-2.293a1 1 0 011.414 0L12 15.586l5.293-5.293a1 1 0 011.414 0L21 13M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H5a2 2 0 00-2 2v5a2 2 0 002 2z"
+                      />
+                      <rect
+                        x="7"
+                        y="13"
+                        width="10"
+                        height="5"
+                        rx="2"
+                        fill="currentColor"
+                        className="text-emerald-100"
+                      />
+                      <circle cx="8.5" cy="17.5" r="1.5" fill="currentColor" />
+                      <circle cx="15.5" cy="17.5" r="1.5" fill="currentColor" />
+                    </svg>
+                    <span>
+                      {profile?.gender === "male"
+                        ? "אתה מוגדר כנהג במערכת 🚗"
+                        : profile?.gender === "female"
+                          ? "את מוגדרת כנהגת במערכת 🚗"
+                          : "את/ה מוגדר/ת כנהג/ת במערכת 🚗"}
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2 mb-3">
+                      <Checkbox
+                        id="consent"
+                        checked={consent}
+                        onCheckedChange={(checked) => {
+                          console.log("Checkbox changed:", checked);
+                          setConsent(checked === true);
+                        }}
+                      />
+                      <Label htmlFor="consent" className="text-sm">
+                        אני מאשר/ת כי השימוש באפליקציה הוא לצורך חלוקת עלויות
+                        בלבד ולא למטרות רווח.
+                      </Label>
+                    </div>
+                    <Button
+                      className="w-full h-11"
+                      disabled={
+                        profile?.is_driver ||
+                        (!profile?.avatar_url && !avatarPreview)
+                      }
+                      onClick={handleApplyDriver}
+                    >
+                      הגש מועמדות לנהג
+                    </Button>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+            <Separator />
+          </>
+        )}
       </main>
     </div>
   );
