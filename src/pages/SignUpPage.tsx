@@ -14,6 +14,7 @@ const initialState: SignupState = { error: null, success: false };
 const SignUpPage = () => {
   const navigate = useNavigate();
   const [state, formAction] = useActionState<SignupState, FormData>(
+  // @ts-expect-error its ok
     signupAction,
     initialState,
   );

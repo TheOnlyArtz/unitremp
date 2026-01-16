@@ -180,7 +180,7 @@ export async function createTripAction(
     };
   }
 
-  const totalFeeNis = isFree ? 0 : clamp(Math.round(totalFeeInput), 0, MAX_FEE);
+  const totalFeeNis = isFree ? 0 : clamp(Math.round(totalFeeInput ?? 0), 0, MAX_FEE);
 
   const { data, error } = await supabase.rpc("create_trip_for_driver", {
     _origin_geog: originGeog,

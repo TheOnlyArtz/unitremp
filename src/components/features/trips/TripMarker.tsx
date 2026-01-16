@@ -11,11 +11,6 @@ type TripMarkerProps = {
 };
 
 export function TripMarker({ trip, onClick }: TripMarkerProps) {
-  // Use first letter of name as fallback
-  const initials = trip.driverName
-    ? trip.driverName.charAt(0).toUpperCase()
-    : "?";
-
   return (
     <OverlayView
       position={trip.origin}

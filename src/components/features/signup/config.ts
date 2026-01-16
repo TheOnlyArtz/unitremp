@@ -77,6 +77,6 @@ export const signupFields: SignupFieldConfig[] = [
     label: "מגדר",
     type: "select",
     required: true,
-    options: GENDER_OPTIONS,
+    options: [...GENDER_OPTIONS],
   },
 ];

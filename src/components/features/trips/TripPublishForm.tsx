@@ -98,13 +98,13 @@ export default function TripPublishForm({
 
     const payload: TripRouteSnapshot = {
       origin: {
-        lat: origin.lat ?? undefined,
-        lng: origin.lng ?? undefined,
+        lat: origin.lat ?? 0,
+        lng: origin.lng ?? 0,
         label: origin.label,
       },
       destination: {
-        lat: destination.lat ?? undefined,
-        lng: destination.lng ?? undefined,
+        lat: destination.lat ?? 0,
+        lng: destination.lng ?? 0,
         label: destination.label,
       },
       seats: safeSeats,

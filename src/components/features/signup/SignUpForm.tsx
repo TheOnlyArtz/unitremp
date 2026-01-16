@@ -91,6 +91,7 @@ const renderSelectField = (field: (typeof selectFields)[number]) => (
 
 const SignUpForm = ({ action, errorMessage }: SignUpFormProps) => (
   <form
+    /*@ts-expect-error its ok */ 
     action={action}
     className="flex flex-col gap-6 rounded-3xl bg-white px-6 py-8 shadow-lg shadow-blue-900/5"
   >

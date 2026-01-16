@@ -30,7 +30,6 @@ export function SidebarDrawer({
   const [open, setOpen] = React.useState(false);
 
   const location = useLocation();
-  const isHome = location.pathname === "/" || location.pathname === "/trip-map";
 
   const { data: user } = useQuery({
     queryKey: ["sidebar-user-data"],
@@ -40,13 +39,13 @@ export function SidebarDrawer({
       if (!userData) return null;
 
       // Fetch profile from profiles table using user id
-      const { data: profile, error } = await supabase
+      const { data: profile } = await supabase
         .from("profiles")
         .select("first_name, last_name, avatar_url, is_driver, gender")
         .eq("id", userData.id)
         .single();
 
-      let fullName =
+      const fullName =
         profile?.first_name && profile?.last_name
           ? `${profile.first_name} ${profile.last_name}`
           : userData.user_metadata?.full_name ||
@@ -54,12 +53,12 @@ export function SidebarDrawer({
             userData.email?.split("@")[0] ||
             "משתמש ללא שם";
 
-      let avatarUrl =
+      const avatarUrl =
         profile?.avatar_url ||
         userData.user_metadata?.avatar_url ||
         `https://ui-avatars.com/api/?name=${encodeURIComponent(fullName)}&background=0052FF&color=fff`;
 
-      let isDriver = !!profile?.is_driver;
+      const isDriver = !!profile?.is_driver;
 
       let hasMixedTrip = false;
       if (isDriver) {

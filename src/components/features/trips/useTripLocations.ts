@@ -64,8 +64,8 @@ export function useTripLocations(snapshot?: TripRouteSnapshot) {
     setDestination(resetFromSnapshot.destination);
   }, [resetFromSnapshot.origin, resetFromSnapshot.destination]);
 
-  const originDebounce = useRef<Timer | null>(null);
-  const destinationDebounce = useRef<Timer | null>(null);
+  const originDebounce = useRef<number | null>(null);
+  const destinationDebounce = useRef<number | null>(null);
 
   const onOriginInput = (e: ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
