@@ -265,14 +265,12 @@ function UserInfo({
             {user.isDriver && (
               <CarLogo
                 className="w-4 h-4 text-green-500"
-                title="נהג"
                 aria-label="נהג"
               />
             )}
             {!user.avatarUrl || user.avatarUrl.includes("ui-avatars.com") ? (
               <AlertTriangle
                 className="w-4 h-4 text-yellow-400"
-                title="לא הוגדר תמונת פרופיל"
                 aria-label="אזהרה: אין תמונת פרופיל"
               />
             ) : null}
